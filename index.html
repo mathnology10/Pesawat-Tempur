@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pilot AI: Ultimate Math Edition</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body { margin: 0; padding: 0; width: 100vw; height: 100vh; background: linear-gradient(to bottom, #2b4162 0%, #fa9c7a 60%, #f6c88f 100%); overflow: hidden; font-family: 'Courier New', Courier, monospace; color: white; user-select: none; }
+
+        /* --- UI SISTEM (HUD) --- */
+        #top-hud { position: fixed; top: 20px; left: 0; width: 100%; display: flex; justify-content: space-around; z-index: 100; align-items: center; pointer-events: none;}
+        #math-board { font-size: 35px; font-weight: bold; font-family: 'Orbitron', sans-serif; color: #fff; text-shadow: 0 0 10px #ff9800; background: rgba(0,0,0,0.5); padding: 10px 30px; border-radius: 10px; border: 2px solid #ffeb3b; }
+        #score-board { font-size: 25px; font-weight: bold; font-family: 'Orbitron', sans-serif; color: #fff; text-shadow: 0 0 10px #00ffff; background: rgba(0,20,50,0.6); padding: 10px 20px; border-radius: 10px; border: 2px solid #00ffff; }
+        #ammo-board { font-size: 25px; font-weight: bold; font-family: 'Orbitron', sans-serif; color: #00ff00; text-shadow: 0 0 10px #00ff00; background: rgba(0,50,20,0.6); padding: 10px 20px; border-radius: 10px; border: 2px solid #00ff00; transition: 0.3s; }
+        .ammo-empty { color: #ff0000 !important; border-color: #ff0000 !important; text-shadow: 0 0 10px #ff0000 !important; background: rgba(50,0,0,0.8) !important; animation: kedipPeringatan 0.5s infinite alternate; }
+        
+        /* NYAWA (HP) */
+        #lives-board { font-size: 25px; font-weight: bold; font-family: 'Orbitron', sans-serif; color: #ff5252; text-shadow: 0 0 10px #ff5252; background: rgba(50,0,0,0.6); padding: 10px 20px; border-radius: 10px; border: 2px solid #ff5252; }
+
+        /* --- LAYAR MENU & GAME OVER --- */
+        .screen-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,10,30,0.85); z-index: 200; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+        .screen-title { font-size: 60px; font-family: 'Orbitron', sans-serif; color: #00ffff; text-shadow: 0 0 20px #00ffff, 0 0 40px #00ffff; margin-bottom: 20px; }
+        .screen-subtitle { font-size: 20px; color: #aaa; margin-bottom: 40px; max-width: 600px; line-height: 1.5; }
+        .btn-start { padding: 15px 40px; font-size: 24px; font-weight: bold; font-family: 'Orbitron', sans-serif; color: #000; background: #00ffff; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 0 20px #00ffff; transition: 0.2s; }
+        .btn-start:hover { transform: scale(1.1); background: #fff; box-shadow: 0 0 30px #fff; }
+        .btn-start:disabled { background: #555; color: #222; box-shadow: none; cursor: not-allowed; transform: scale(1); }
+        .hidden { display: none !important; }
+
+        /* UI Radar Kamera */
+        #ui-container { position: fixed; bottom: 20px; left: 20px; z-index: 100; background: rgba(0,10,30,0.8); padding: 15px; border-radius: 10px; border: 2px solid #555; box-shadow: 0 0 20px rgba(0,0,0,0.8); pointer-events: none;}
+        #ui-container h3 { margin: 0 0 10px 0; color: #ffeb3b; font-size: 16px; }
+        #status-text { font-weight: bold; color: #00ff00; font-size: 14px; }
+        .output_canvas { width: 200px; height: 150px; background-color: #111; border-radius: 5px; transform: scaleX(-1); border: 2px solid #777; margin-top: 10px; }
+        .input_video { display: none; }
+        .controls-hint { font-size: 11px; color: #ddd; margin-top: 10px; line-height: 1.4; }
+
+        /* --- Latar Belakang --- */
+        .sky-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; }
+        .sky-layer.middle { animation: parallaxMove 20s linear infinite; }
+        .cloud { position: absolute; background-color: rgba(255, 240, 230, 0.9); border-radius: 100px; box-shadow: inset -10px -15px 20px rgba(200, 100, 50, 0.2), inset 10px 10px 15px rgba(255,255,255,0.8), 0 10px 30px rgba(0,0,0,0.1); }
+        .c1 { width: 350px; height: 120px; top: 25%; } .c1::after { content:''; position:absolute; width: 180px; height: 130px; border-radius: 50%; top: -60px; left: 60px; background: inherit; box-shadow: inherit; }
+        .c2 { width: 280px; height: 100px; top: 65%; opacity: 0.8; filter: brightness(0.9); } .c2::after { content:''; position:absolute; width: 140px; height: 100px; border-radius: 50%; top: -40px; left: 40px; background: inherit; box-shadow: inherit; }
+
+        /* --- Pesawat --- */
+        #plane-container { position: absolute; right: 8%; top: 50%; transform: translateY(-50%); z-index: 10; transition: opacity 0.3s; }
+        .airplane { position: relative; width: 260px; height: 70px; animation: terbangWobble 3s ease-in-out infinite; }
+        .body { position: absolute; width: 240px; height: 60px; background: linear-gradient(to bottom, #ffffff 0%, #e0e0e0 50%, #9e9e9e 100%); border-radius: 50px 100px 50px 30px; z-index: 2; box-shadow: inset -10px -10px 15px rgba(0,0,0,0.2), 0 10px 20px rgba(0,0,0,0.3); }
+        .body::after { content: ''; position: absolute; top: 25px; left: 0; width: 100%; height: 12px; background: linear-gradient(90deg, #b71c1c 0%, #e53935 100%); border-radius: 0 50px 50px 0; }
+        .cockpit { position: absolute; top: 5px; left: 160px; width: 55px; height: 30px; background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); border-radius: 25px 50px 10px 10px; z-index: 3; border: 3px solid #ccc; overflow: hidden; }
+        .wing-main { position: absolute; bottom: -20px; left: 70px; width: 100px; height: 30px; background: linear-gradient(to bottom, #e53935 0%, #b71c1c 100%); border-radius: 5px 10px 50px 5px; transform: skewX(-15deg); z-index: 4; box-shadow: 0 8px 10px rgba(0,0,0,0.3); border-top: 2px solid #ff8a80; }
+        .tail-fin { position: absolute; top: -30px; left: 10px; width: 45px; height: 50px; background: linear-gradient(to bottom, #e53935 0%, #b71c1c 100%); border-radius: 10px 10px 5px 5px; transform: skewX(-20deg); z-index: 1; border-left: 2px solid #ff8a80; }
+        .propeller-group { position: absolute; top: 10px; left: 225px; z-index: 5; }
+        .propeller-nose { position: absolute; width: 18px; height: 40px; background: linear-gradient(to bottom, #f1c40f 0%, #d35400 100%); border-radius: 5px 15px 15px 5px; top: 0; left: 0; border: 1px solid #777; }
+        .propeller-blades { position: absolute; top: -20px; left: 8px; width: 8px; height: 80px; background: rgba(200,200,200,0.5); border-radius: 10px; animation: putarBaling 0.05s linear infinite; transform-origin: center center; box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+        .weapon { position: absolute; bottom: -30px; left: 110px; width: 50px; height: 16px; background: linear-gradient(to bottom, #546e7a, #37474f); border-radius: 5px 15px 15px 5px; z-index: 3; border-bottom: 3px solid #263238; }
+        .barrel { position: absolute; top: 4px; right: -15px; width: 20px; height: 6px; background-color: #90a4ae; border-radius: 2px; }
+        .muzzle-flash { position: absolute; top: -10px; right: -35px; width: 25px; height: 25px; background: radial-gradient(circle, #fff, #00ffff, transparent); border-radius: 50%; opacity: 0; z-index: 4; }
+        .flash .muzzle-flash { animation: kilatCepat 0.1s forwards; }
+
+        /* Peluru Fisik Baut Plasma */
+        .projectile { position: absolute; width: 45px; height: 8px; background: #fff; border-radius: 4px; box-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff; z-index: 4; }
+
+        /* --- MUSUH ARTEFAK --- */
+        .enemy { position: absolute; width: 90px; height: 90px; z-index: 5; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 10px 10px rgba(0,0,0,0.5)); }
+        .enemy-wing-h { position: absolute; width: 90px; height: 26px; background: #8b7d6b; border: 2px solid #5a5043; border-radius: 3px; z-index: 1; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+        .enemy-wing-v { position: absolute; width: 26px; height: 90px; background: #8b7d6b; border: 2px solid #5a5043; border-radius: 3px; z-index: 1; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+        .enemy-core { position: absolute; width: 45px; height: 45px; background: #4e463d; border: 4px solid #bdae93; transform: rotate(45deg); z-index: 2; display: flex; justify-content: center; align-items: center; box-shadow: 0 0 10px rgba(0,0,0,0.8); }
+        .enemy-core::after { content: ''; position: absolute; width: 20px; height: 20px; background: #00ffff; border-radius: 50%; box-shadow: 0 0 15px #00ffff, 0 0 30px #00ffff; animation: kedipInti 1s alternate infinite; }
+        
+        /* Modifikasi Musuh EMAS (Power Up) */
+        .enemy.gold .enemy-wing-h, .enemy.gold .enemy-wing-v { background: #f1c40f; border-color: #d35400; }
+        .enemy.gold .enemy-core { background: #d35400; border-color: #fff; }
+        .enemy.gold .enemy-core::after { background: #fff; box-shadow: 0 0 20px #fff, 0 0 40px #f1c40f; }
+
+        .ufo-number { position: absolute; bottom: -40px; font-size: 26px; font-weight: bold; color: #fff; background: rgba(0, 0, 0, 0.8); padding: 4px 18px; border-radius: 8px; border: 2px solid #00ffff; box-shadow: 0 0 10px #00ffff; z-index: 10; }
+
+        /* Efek */
+        .explosion { position: absolute; width: 100px; height: 100px; background: radial-gradient(circle, #fff, #ffeb3b, #ff5722, transparent); border-radius: 50%; z-index: 6; animation: meledakArtefak 0.4s forwards; pointer-events: none; mix-blend-mode: screen; }
+        .explosion.wrong { filter: hue-rotate(180deg); }
+        .float-text { position: absolute; font-size: 35px; font-weight: bold; font-family: 'Orbitron', sans-serif; z-index: 20; animation: mengambangHilang 1s forwards; pointer-events: none; }
+        .text-benar { color: #00ff00; text-shadow: 0 0 10px #00ff00; }
+        .text-salah { color: #ff0000; text-shadow: 0 0 10px #ff0000; }
+        .text-emas { color: #ffeb3b; text-shadow: 0 0 10px #ffeb3b, 0 0 20px #ff9800; font-size: 45px;}
+
+        /* Keyframes */
+        @keyframes terbangWobble { 0%, 100% { transform: scaleX(-1) rotate(0deg) translateY(0px); } 25% { transform: scaleX(-1) rotate(-1deg) translateY(-3px); } 75% { transform: scaleX(-1) rotate(1deg) translateY(3px); } }
+        @keyframes putarBaling { from { transform: rotateX(0deg); } to { transform: rotateX(360deg); } }
+        @keyframes parallaxMove { from { left: -800px; } to { left: 100vw; } }
+        @keyframes kilatCepat { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
+        @keyframes meledakArtefak { 0% { transform: scale(0.2); opacity: 1; filter: brightness(2); } 50% { opacity: 1; } 100% { transform: scale(2); opacity: 0; filter: brightness(0.5); } }
+        @keyframes mengambangHilang { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-60px); opacity: 0; } }
+        @keyframes kedipInti { 0% { transform: scale(0.8); opacity: 0.8; } 100% { transform: scale(1.1); opacity: 1; } }
+        @keyframes kedipPeringatan { from { opacity: 1; } to { opacity: 0.5; } }
+    </style>
+</head>
+<body>
+
+    <div id="screen-menu" class="screen-overlay">
+        <h1 class="screen-title">PILOT AI:<br>Misi Relic Kuno</h1>
+        <p class="screen-subtitle">Latih refleks dan insting matematikamu! Gunakan telapak tangan untuk terbang. Kepalkan jari untuk menembak. Buka 5 jari lebar-lebar untuk Reload peluru. Awas kehabisan HP!</p>
+        <button id="btn-start-game" class="btn-start" disabled>MEMUAT KAMERA...</button>
+    </div>
+
+    <div id="screen-gameover" class="screen-overlay hidden">
+        <h1 class="screen-title" style="color: #ff5252; text-shadow: 0 0 20px #ff5252;">MISI GAGAL</h1>
+        <p class="screen-subtitle" style="font-size: 30px; color: #fff;" id="final-score-text">Skor Akhir: 0000</p>
+        <button id="btn-restart-game" class="btn-start">COBA LAGI</button>
+    </div>
+
+    <div id="top-hud" class="hidden">
+        <div id="lives-board">HP: ❤️❤️❤️</div>
+        <div id="ammo-board">AMUNISI: 5/5</div>
+        <div id="math-board">MEMUAT MISI...</div>
+        <div id="score-board">SKOR: 0000</div>
+    </div>
+
+    <div id="ui-container">
+        <h3>RADAR AI</h3>
+        <p id="status-text">Mencari Tangan...</p>
+        <div class="output_canvas_container">
+            <video class="input_video"></video>
+            <canvas class="output_canvas" width="640" height="480"></canvas>
+        </div>
+        <p class="controls-hint">
+            ✋ <b>BUKA 5 JARI:</b> Reload Amunisi<br>
+            👆 <b>TANGAN SETENGAH:</b> Pandu Pesawat<br>
+            ✊ <b>KEPALKAN JARI:</b> Tembak
+        </p>
+    </div>
+
+    <div class="sky-layer middle"><div class="cloud c1"></div><div class="cloud c2"></div></div>
+
+    <div id="plane-container">
+        <div class="airplane" id="pesawat">
+            <div class="tail-fin"></div><div class="wing-back"></div>
+            <div class="weapon" id="senjata"><div class="barrel"></div><div class="muzzle-flash"></div></div>
+            <div class="body"><div class="cockpit"></div></div>
+            <div class="wing-main"></div>
+            <div class="propeller-group"><div class="propeller-nose"></div><div class="propeller-blades"></div></div>
+        </div>
+    </div>
+
+    <script>
+        // --- SISTEM AUDIO (Web Audio API Synthesizer) ---
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            let now = audioCtx.currentTime;
+            if (type === 'shoot') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'boom') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, now);
+                osc.frequency.exponentialRampToValueAtTime(10, now + 0.3);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now); osc.stop(now + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.2);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'reload') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.linearRampToValueAtTime(800, now + 0.1);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                osc.start(now); osc.stop(now + 0.1);
+            } else if (type === 'powerup') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.setValueAtTime(600, now + 0.1);
+                osc.frequency.setValueAtTime(800, now + 0.2);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            }
+        }
+
+        // --- ELEMEN HTML ---
+        const videoElement = document.getElementsByClassName('input_video')[0];
+        const canvasElement = document.getElementsByClassName('output_canvas')[0];
+        const canvasCtx = canvasElement.getContext('2d');
+        const planeContainer = document.getElementById('plane-container');
+        const pesawat = document.getElementById('pesawat');
+        const senjata = document.getElementById('senjata');
+        
+        // HUD UI
+        const topHud = document.getElementById('top-hud');
+        const statusText = document.getElementById('status-text');
+        const scoreBoard = document.getElementById('score-board');
+        const mathBoard = document.getElementById('math-board');
+        const ammoBoard = document.getElementById('ammo-board');
+        const livesBoard = document.getElementById('lives-board');
+        
+        // Menus
+        const screenMenu = document.getElementById('screen-menu');
+        const screenGameOver = document.getElementById('screen-gameover');
+        const btnStart = document.getElementById('btn-start-game');
+        const btnRestart = document.getElementById('btn-restart-game');
+        const finalScoreText = document.getElementById('final-score-text');
+
+        // --- VARIABEL GAME GLOBAL ---
+        let gameState = 'MENU'; // MENU, PLAYING, GAMEOVER
+        let targetY = window.innerHeight / 2;
+        let currentY = targetY;
+        
+        let score = 0;
+        let lives = 3;
+        let difficultyMultiplier = 1;
+
+        let enemies = []; 
+        let projectiles = [];
+        let isSpawning = false;
+        let handVisible = false;
+
+        const MAX_AMMO = 5;
+        let currentAmmo = MAX_AMMO;
+        let triggerPulled = false; 
+
+        let correctAnswer = 0;
+
+        // --- FUNGSI UPDATE UI ---
+        function updateAmmoUI() {
+            ammoBoard.innerText = `AMUNISI: ${currentAmmo}/${MAX_AMMO}`;
+            if (currentAmmo === 0) ammoBoard.classList.add('ammo-empty');
+            else ammoBoard.classList.remove('ammo-empty');
+        }
+
+        function updateLivesUI() {
+            let hearts = "";
+            for(let i=0; i<lives; i++) hearts += "❤️";
+            livesBoard.innerText = `HP: ${hearts}`;
+            if(lives <= 0) gameOver();
+        }
+
+        function updateScore(points) {
+            score += points;
+            if(score < 0) score = 0;
+            scoreBoard.innerText = "SKOR: " + score.toString().padStart(4, '0');
+            
+            // Kurva Kesulitan: Makin tinggi skor, makin cepat & makin susah matematikanya
+            difficultyMultiplier = 1 + Math.floor(score / 150) * 0.3; // Naik sedikit setiap 150 poin
+        }
+
+        function generateMathProblem() {
+            // Kesulitan matematika berdasarkan skor
+            let maxNum = 9;
+            if (score > 200) maxNum = 12; // Level Menengah
+            if (score > 500) maxNum = 15; // Level Sulit
+
+            let num1 = Math.floor(Math.random() * (maxNum - 1)) + 2; 
+            let num2 = Math.floor(Math.random() * (maxNum - 1)) + 2; 
+            correctAnswer = num1 * num2;
+            mathBoard.innerText = `MISI: ${num1} x ${num2} = ?`;
+        }
+
+        // --- SISTEM MUSUH ---
+        function spawnEnemyWave() {
+            if(gameState !== 'PLAYING' || isSpawning) return;
+            isSpawning = true;
+
+            let answers = [correctAnswer];
+            while(answers.length < 3) {
+                // Menyesuaikan rentang salah berdasarkan kesulitan
+                let wrongMax = score > 200 ? 12 : 9;
+                let wrong = (Math.floor(Math.random() * wrongMax) + 2) * (Math.floor(Math.random() * wrongMax) + 2);
+                if(!answers.includes(wrong) && wrong !== correctAnswer) answers.push(wrong);
+            }
+            answers.sort(() => Math.random() - 0.5);
+
+            let screenH = window.innerHeight;
+            let yZones = [screenH * 0.25, screenH * 0.5, screenH * 0.75]; 
+            
+            // 15% Chance muncul UFO EMAS (Power Up)
+            let isGoldenWave = Math.random() < 0.15;
+            let goldIndex = isGoldenWave ? Math.floor(Math.random() * 3) : -1;
+
+            for(let i=0; i<3; i++) {
+                const el = document.createElement('div'); 
+                el.className = 'enemy';
+                if(i === goldIndex) el.classList.add('gold'); // Beri CSS khusus Emas
+                
+                const wingH = document.createElement('div'); wingH.className = 'enemy-wing-h';
+                const wingV = document.createElement('div'); wingV.className = 'enemy-wing-v';
+                const core = document.createElement('div'); core.className = 'enemy-core';
+                
+                // Set warna biasa jika bukan emas
+                if(i !== goldIndex) {
+                    let coreColors = ['#00ffff', '#ff00ff', '#ffeb3b'];
+                    core.innerHTML = `<style>.enemy-core:nth-child(${i}) { box-shadow: 0 0 15px ${coreColors[i%3]}; }</style>`; 
+                }
+                
+                const numLabel = document.createElement('div'); numLabel.className = 'ufo-number'; 
+                numLabel.innerText = answers[i];
+                
+                el.appendChild(wingH); el.appendChild(wingV); el.appendChild(core); el.appendChild(numLabel);
+                
+                let startX = -100 - (i * 150) - (Math.random() * 100); 
+                el.style.left = startX + 'px'; el.style.top = yZones[i] + 'px';
+                
+                document.body.appendChild(el);
+                enemies.push({ 
+                    element: el, x: startX, y: yZones[i], answer: answers[i], 
+                    isGold: (i === goldIndex), speed: 3.5 * difficultyMultiplier // Kecepatan dinaikkan!
+                });
+            }
+            isSpawning = false;
+        }
+
+        // --- SISTEM VISUAL & PELURU ---
+        function showFloatingText(text, x, y, type) {
+            const fText = document.createElement('div');
+            fText.className = 'float-text ' + (type === 'benar' ? 'text-benar' : type === 'salah' ? 'text-salah' : 'text-emas');
+            fText.innerText = text;
+            fText.style.left = x + 'px'; fText.style.top = y + 'px';
+            document.body.appendChild(fText);
+            setTimeout(() => fText.remove(), 1000);
+        }
+
+        function createExplosion(x, y, isWrong = false) {
+            const boom = document.createElement('div');
+            boom.className = 'explosion' + (isWrong ? ' wrong' : '');
+            boom.style.left = (x - 45) + 'px'; boom.style.top = (y - 45) + 'px'; // Center 100x100 explosion
+            document.body.appendChild(boom);
+            setTimeout(() => boom.remove(), 400);
+        }
+
+        function clearAllEnemies() {
+            enemies.forEach(e => e.element.remove());
+            enemies = [];
+        }
+        function clearAllProjectiles() {
+            projectiles.forEach(p => p.element.remove());
+            projectiles = [];
+        }
+
+        function fireProjectile() {
+            playSound('shoot');
+            const peluru = document.createElement('div');
+            peluru.className = 'projectile';
+            
+            let senjataRect = senjata.getBoundingClientRect();
+            let startX = senjataRect.left - 40; 
+            let startY = senjataRect.top + 6; 
+            
+            peluru.style.left = startX + 'px'; peluru.style.top = startY + 'px';
+            document.body.appendChild(peluru);
+            
+            projectiles.push({ element: peluru, x: startX, y: startY });
+            
+            senjata.classList.add('flash');
+            setTimeout(() => senjata.classList.remove('flash'), 100);
+        }
+
+        // --- PENGENDALIAN GAME STATE ---
+        function startGame() {
+            initAudio(); // Wajib dipanggil setelah user interaksi (klik tombol)
+            gameState = 'PLAYING';
+            screenMenu.classList.add('hidden');
+            screenGameOver.classList.add('hidden');
+            topHud.classList.remove('hidden');
+            planeContainer.style.opacity = '1';
+
+            score = 0;
+            lives = 3;
+            difficultyMultiplier = 1;
+            currentAmmo = MAX_AMMO;
+            updateScore(0);
+            updateLivesUI();
+            updateAmmoUI();
+            
+            clearAllEnemies();
+            clearAllProjectiles();
+            generateMathProblem();
+            setTimeout(spawnEnemyWave, 1000); 
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            playSound('wrong');
+            screenGameOver.classList.remove('hidden');
+            topHud.classList.add('hidden');
+            planeContainer.style.opacity = '0'; // Sembunyikan pesawat
+            finalScoreText.innerText = "Skor Akhir: " + score;
+            clearAllEnemies();
+        }
+
+        btnStart.addEventListener('click', startGame);
+        btnRestart.addEventListener('click', startGame);
+
+        // --- SISTEM PELACAK TANGAN AI ---
+        function onResults(results) {
+            canvasCtx.save(); canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                handVisible = true;
+                const landmarks = results.multiHandLandmarks[0];
+                drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00ffff', lineWidth: 1});
+                drawLandmarks(canvasCtx, landmarks, {color: '#ff0000', lineWidth: 1, radius: 2});
+
+                if(gameState !== 'PLAYING') { canvasCtx.restore(); return; }
+
+                targetY = landmarks[9].y * window.innerHeight;
+
+                const isIndexFolded = landmarks[8].y > landmarks[5].y;
+                const isMiddleFolded = landmarks[12].y > landmarks[9].y;
+                const isIndexOpen = landmarks[8].y < landmarks[6].y;
+                const isMiddleOpen = landmarks[12].y < landmarks[10].y;
+                const isRingOpen = landmarks[16].y < landmarks[14].y;
+                const isPinkyOpen = landmarks[20].y < landmarks[18].y;
+
+                if (isIndexOpen && isMiddleOpen && isRingOpen && isPinkyOpen) {
+                    // RELOAD
+                    if (currentAmmo < MAX_AMMO) {
+                        playSound('reload');
+                        currentAmmo = MAX_AMMO;
+                        updateAmmoUI();
+                    }
+                    triggerPulled = false; 
+                    statusText.innerText = "🔄 AMUNISI PENUH! SIAP TEMBAK"; statusText.style.color = "#00ff00";
+                
+                } else if (isIndexFolded && isMiddleFolded) {
+                    // TEMBAK
+                    if (!triggerPulled) {
+                        if (currentAmmo > 0) {
+                            fireProjectile();
+                            currentAmmo--;
+                            updateAmmoUI();
+                            triggerPulled = true;
+                            statusText.innerText = "🔥 DOR!"; statusText.style.color = "#ffeb3b";
+                        } else {
+                            statusText.innerText = "⚠️ RELOAD (BUKA 5 JARI)"; statusText.style.color = "#ff0000";
+                        }
+                    }
+                } else {
+                    triggerPulled = false;
+                    statusText.innerText = "🟢 BIDIK TARGET..."; statusText.style.color = "#00ffff";
+                }
+            } else {
+                handVisible = false;
+                if(gameState === 'PLAYING') {
+                    statusText.innerText = "⏸️ TANGAN HILANG! GAME PAUSE"; statusText.style.color = "#ffeb3b";
+                } else {
+                    statusText.innerText = "🔴 KAMERA STANDBY"; statusText.style.color = "#aaa";
+                }
+            }
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({locateFile: (f) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`});
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.6, minTrackingConfidence: 0.6 });
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, { onFrame: async () => { await hands.send({image: videoElement}); }, width: 640, height: 480 });
+        
+        // Mulai kamera saat loading
+        camera.start().then(() => { 
+            statusText.innerText = "SISTEM ONLINE! KLIK MULAI MISI."; 
+            btnStart.innerText = "MULAI MISI";
+            btnStart.disabled = false; // Aktifkan tombol start
+        });
+
+        // --- GAME LOOP UTAMA ---
+        function gameLoop() {
+            // Jangan jalankan fisika jika game tidak sedang berjalan atau tangan hilang (Auto-Pause)
+            if(gameState === 'PLAYING' && handVisible) {
+                
+                // Fisika Pesawat
+                currentY += (targetY - currentY) * 0.15;
+                planeContainer.style.top = currentY + "px";
+
+                let senjataRect = senjata.getBoundingClientRect();
+
+                // 1. UPDATE PELURU FISIK
+                for (let j = projectiles.length - 1; j >= 0; j--) {
+                    let p = projectiles[j];
+                    p.x -= 20; 
+                    p.element.style.left = p.x + 'px';
+                    
+                    let pRect = p.element.getBoundingClientRect();
+                    let hitTarget = false;
+
+                    // Tabrakan Peluru ke Musuh
+                    for (let i = enemies.length - 1; i >= 0; i--) {
+                        let musuh = enemies[i];
+                        let mRect = musuh.element.getBoundingClientRect();
+
+                        if (pRect.left < mRect.right && pRect.right > mRect.left &&
+                            pRect.top < mRect.bottom && pRect.bottom > mRect.top) {
+                            
+                            hitTarget = true;
+
+                            // LOGIKA BENAR / SALAH
+                            if(musuh.answer === correctAnswer) {
+                                playSound('boom');
+                                createExplosion(mRect.left, mRect.top, false);
+                                
+                                // Cek jika UFO Emas
+                                if(musuh.isGold) {
+                                    playSound('powerup');
+                                    showFloatingText("+50 & +1 HP!", mRect.left, mRect.top - 40, 'emas');
+                                    updateScore(50);
+                                    if(lives < 5) lives++; // Max 5 lives
+                                    updateLivesUI();
+                                } else {
+                                    showFloatingText("+20 BENAR!", mRect.left, mRect.top - 40, 'benar');
+                                    updateScore(20);
+                                }
+                                
+                                clearAllEnemies();
+                                generateMathProblem();
+                                setTimeout(spawnEnemyWave, 1000);
+                                break; 
+                            } else {
+                                playSound('wrong');
+                                createExplosion(mRect.left, mRect.top, true);
+                                showFloatingText("-1 HP SALAH", mRect.left, mRect.top - 40, 'salah');
+                                
+                                lives--;
+                                updateLivesUI();
+                                
+                                musuh.element.remove();
+                                enemies.splice(i, 1);
+                                break; 
+                            }
+                        }
+                    }
+
+                    // Hapus peluru jika kena atau keluar layar
+                    if (hitTarget || p.x < -100) {
+                        p.element.remove();
+                        projectiles.splice(j, 1);
+                    }
+                }
+
+                // 2. UPDATE MUSUH
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    let musuh = enemies[i];
+                    musuh.x += musuh.speed; // Menggunakan speed dinamis
+                    musuh.element.style.left = musuh.x + 'px';
+                    let mRect = musuh.element.getBoundingClientRect();
+
+                    // Jika Artefak Lolos ke kanan layar
+                    if (musuh.x > window.innerWidth) {
+                        if(musuh.answer === correctAnswer) {
+                            playSound('wrong');
+                            showFloatingText("TARGET LOLOS -1 HP", window.innerWidth - 300, mRect.top, 'salah');
+                            lives--;
+                            updateLivesUI();
+                            
+                            clearAllEnemies();
+                            generateMathProblem();
+                            setTimeout(spawnEnemyWave, 1000);
+                            break;
+                        } else {
+                            musuh.element.remove();
+                            enemies.splice(i, 1);
+                        }
+                    }
+                }
+            } // End of Playing & HandVisible check
+
+            requestAnimationFrame(gameLoop);
+        }
+        
+        gameLoop();
+    </script>
+</body>
+</html>
